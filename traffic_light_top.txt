@@ -1,0 +1,50 @@
+-- Top-level pentru Basys 3 - interfata cu LED-uri si switch-uri
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+
+entity traffic_light_top is
+    Port (
+        clk  : in STD_LOGIC; -- 100MHz clock
+        sw   : in STD_LOGIC_VECTOR (15 downto 0); -- Switch-uri
+        led  : out STD_LOGIC_VECTOR (5 downto 0) -- LED-uri
+    );
+end traffic_light_top;
+
+architecture Structural of traffic_light_top is
+
+    signal Sa, Sb : STD_LOGIC;
+    signal LA_red, LA_yellow, LA_green : STD_LOGIC;
+    signal LB_red, LB_yellow, LB_green : STD_LOGIC;
+
+begin
+    -- Mapare senzori de trafic la switch-uri
+    Sa <= sw(0);  -- Senzor strada A
+    Sb <= sw(1);  -- Senzor strada B
+
+    -- Instantiere FSM semafor
+    uut: entity work.Traficfsm
+        port map (
+            clk       => clk,
+            rst       => sw(15), -- switch-ul 15 ca reset
+            Sa        => Sa,
+            Sb        => Sb,
+            LA_red    => LA_red,
+            LA_yellow => LA_yellow,
+            LA_green  => LA_green,
+            LB_red    => LB_red,
+            LB_yellow => LB_yellow,
+            LB_green  => LB_green
+        );
+
+    -- Mapare semnale LED
+    led(0) <= LA_red;
+    led(1) <= LA_yellow;
+    led(2) <= LA_green;
+
+    led(3) <= LB_red;
+    led(4) <= LB_yellow;
+    led(5) <= LB_green;
+
+  
+
+end Structural;

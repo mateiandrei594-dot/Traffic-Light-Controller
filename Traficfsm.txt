@@ -1,0 +1,162 @@
+-- Controler FSM pentru semafor inteligent cu prioritate pe strada A
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.NUMERIC_STD.ALL;
+
+entity Traficfsm is
+    Port (
+        clk       : in STD_LOGIC;
+        rst       : in STD_LOGIC;
+        Sa        : in STD_LOGIC;
+        Sb        : in STD_LOGIC;
+
+        LA_red    : out STD_LOGIC;
+        LA_yellow : out STD_LOGIC;
+        LA_green  : out STD_LOGIC;
+
+        LB_red    : out STD_LOGIC;
+        LB_yellow : out STD_LOGIC;
+        LB_green  : out STD_LOGIC
+    );
+end Traficfsm;
+
+architecture Behavioral of Traficfsm is
+
+    type state_type is (A_GREEN, A_YELLOW, B_GREEN, B_YELLOW, B_EXTENDED);
+    signal current_state, next_state : state_type;
+
+    signal sec_counter : integer := 0;
+    signal tick_1s : std_logic := '0';
+    constant CLOCK_FREQ : integer := 100_000_000; -- 100 MHz
+
+    signal clk_div : integer range 0 to CLOCK_FREQ-1 := 0;
+
+begin
+
+    -- Divizor de ceas pentru 1Hz
+    process(clk)
+    begin
+        if rising_edge(clk) then
+            if rst = '1' then
+                clk_div <= 0;
+                tick_1s <= '0';
+            else
+                if clk_div = CLOCK_FREQ-1 then
+                    clk_div <= 0;
+                    tick_1s <= '1';
+                else
+                    clk_div <= clk_div + 1;
+                    tick_1s <= '0';
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- Registru de stare si counter
+    process(clk, rst)
+    begin
+        if rst = '1' then
+            current_state <= A_GREEN;
+            sec_counter <= 0;
+        elsif rising_edge(clk) then
+            if tick_1s = '1' then
+                current_state <= next_state;
+                
+                -- Reset counter doar la schimbarea stării
+                if current_state /= next_state then
+                    sec_counter <= 0;
+                else
+                    sec_counter <= sec_counter + 1;
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- Logica de tranzitie untre stari
+    process(current_state, Sa, Sb, sec_counter)
+    begin
+        case current_state is
+            when A_GREEN =>
+                if sec_counter >= 60 then
+                    if Sb = '1' then
+                        next_state <= A_YELLOW;
+                    else
+                        next_state <= A_GREEN;
+                    end if;
+                else
+                    next_state <= A_GREEN;
+                end if;
+
+            when A_YELLOW =>
+                if sec_counter >= 5 then
+                    next_state <= B_GREEN;
+                else
+                    next_state <= A_YELLOW;
+                end if;
+
+            when B_GREEN =>
+                if sec_counter >= 50 then
+                    if Sa = '1' then
+                        next_state <= B_YELLOW;
+                    elsif Sb = '1' and Sa = '0' then
+                        next_state <= B_EXTENDED; -- Mergi în starea de extensie
+                    else
+                        next_state <= B_YELLOW;
+                    end if;
+                else
+                    next_state <= B_GREEN;
+                end if;
+
+            when B_EXTENDED =>
+                if sec_counter >= 10 then
+                    if Sa = '1' then
+                        next_state <= B_YELLOW;
+                    elsif Sb = '1' and Sa = '0' then
+                        next_state <= B_EXTENDED; -- Reset counter pentru altă extensie
+                    else
+                        next_state <= B_YELLOW;
+                    end if;
+                else
+                    next_state <= B_EXTENDED;
+                end if;
+
+            when B_YELLOW =>
+                if sec_counter >= 5 then
+                    next_state <= A_GREEN;
+                else
+                    next_state <= B_YELLOW;
+                end if;
+
+            when others => next_state <= A_GREEN;
+        end case;
+    end process;
+
+    -- Control LED-uri pentru semafoare
+    process(current_state)
+    begin
+        -- Default: toate rosii
+        LA_red <= '1'; LA_yellow <= '0'; LA_green <= '0';
+        LB_red <= '1'; LB_yellow <= '0'; LB_green <= '0';
+
+        case current_state is
+            when A_GREEN =>
+                LA_green <= '1';
+                LA_red <= '0';
+
+            when A_YELLOW =>
+                LA_yellow <= '1';
+                LA_red <= '0';
+
+            when B_GREEN | B_EXTENDED =>
+                LB_green <= '1';
+                LB_red <= '0';
+
+            when B_YELLOW =>
+                LB_yellow <= '1';
+                LB_red <= '0';
+
+            when others => null;
+        end case;
+    end process;
+
+end Behavioral;
